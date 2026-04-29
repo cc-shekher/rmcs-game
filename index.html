@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Raja Mantri Chor Sipahi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 16px; background: #16162a; color: #eee; line-height: 1.4; }
+  h1, h2, h3 { margin: 0 0 12px; }
+  input, button, select { font: inherit; padding: 8px 12px; border-radius: 6px; border: 1px solid #444; background: #2a2a4e; color: #eee; }
+  input:focus, select:focus { outline: 2px solid #4a6fa5; }
+  button { cursor: pointer; background: #4a6fa5; border-color: #4a6fa5; }
+  button:hover:not(:disabled) { background: #5a7fb5; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .danger { background: #a54a4a; border-color: #a54a4a; }
+  .danger:hover:not(:disabled) { background: #b55a5a; }
+  .hidden { display: none !important; }
+  .card { background: #20203c; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .form { display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .player { display: flex; justify-content: space-between; padding: 8px 12px; background: #1a1a36; border-radius: 6px; margin-bottom: 6px; }
+  .player.you { box-shadow: inset 0 0 0 2px #4a6fa5; }
+  .player.disc { opacity: 0.5; }
+  .role { font-weight: bold; padding: 2px 8px; border-radius: 4px; background: #00000033; }
+  .role-raja { color: #f5d76e; }
+  .role-rani { color: #ff6b9d; }
+  .role-mantri { color: #6bd4ff; }
+  .role-sipahi { color: #6bff8e; }
+  .role-chor { color: #ff6b6b; }
+  .chat-log { background: #1a1a36; padding: 8px; border-radius: 6px; height: 320px; overflow-y: auto; }
+  .chat-msg { margin: 3px 0; word-wrap: break-word; }
+  .chat-msg .sender { font-weight: bold; color: #aab; }
+  .chat-msg.system { color: #888; font-style: italic; }
+  .err { color: #ff8080; min-height: 1.4em; }
+  .my-role { padding: 12px; background: #1f3a2a; border-radius: 6px; text-align: center; font-size: 1.2em; margin-bottom: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .result { padding: 12px; background: #1a1a36; border-radius: 6px; margin-top: 12px; }
+  .result.correct { background: #1a3a1a; }
+  .result.wrong { background: #3a1a1a; }
+  .standings ol { padding-left: 20px; }
+  .standings li { padding: 6px 0; }
+  .winner { color: #f5d76e; font-weight: bold; }
+  .banner { background: #a54a4a; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+  .muted { color: #999; }
+  .small { font-size: 0.9em; }
+</style>
+</head>
+<body>
+
+<section id="view-home">
+  <h1>Raja Mantri Chor Sipahi</h1>
+  <div class="grid">
+    <div class="card">
+      <h2>Create a room</h2>
+      <div class="form">
+        <input id="create-name" placeholder="Your name" maxlength="24">
+        <select id="create-capacity">
+          <option value="4">4 players (Raja, Mantri, Sipahi, Chor)</option>
+          <option value="5">5 players (Raja, Rani, Mantri, Sipahi, Chor)</option>
+        </select>
+        <label class="small muted">Number of rounds (1–50)</label>
+        <input id="create-rounds" type="number" min="1" max="50" value="10">
+        <button id="btn-create">Create Room</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Join a room</h2>
+      <div class="form">
+        <input id="join-name" placeholder="Your name" maxlength="24">
+        <input id="join-code" placeholder="Room code (4 letters)" maxlength="4" style="text-transform:uppercase">
+        <button id="btn-join">Join Room</button>
+      </div>
+    </div>
+  </div>
+  <div id="home-err" class="err"></div>
+</section>
+
+<section id="view-room" class="hidden">
+  <div id="disc-banner" class="banner hidden">Disconnected. <a href="javascript:location.reload()" style="color:#fff;">Refresh to rejoin</a>.</div>
+  <div class="row" style="margin-bottom: 16px;">
+    <h1 style="margin:0">Room <span id="room-code"></span></h1>
+    <span id="round-info" class="muted"></span>
+    <button id="btn-leave" style="margin-left:auto">Leave</button>
+  </div>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h3>Players</h3>
+        <div id="players"></div>
+      </div>
+      <div class="card">
+        <h3 id="phase-title">Lobby</h3>
+        <div id="my-role-area"></div>
+        <div id="status-text" class="muted"></div>
+        <div id="action-area" class="actions"></div>
+        <div id="result-area"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Chat</h3>
+      <div id="chat-log" class="chat-log"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="chat-input" placeholder="Type message..." style="flex:1" maxlength="500">
+        <button id="btn-chat-send">Send</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const ROLE_LABEL = { raja: 'Raja', rani: 'Rani', mantri: 'Mantri', sipahi: 'Sipahi', chor: 'Chor' };
+const PHASE_LABEL = {
+  lobby: 'Lobby',
+  awaiting_raja: 'Raja reveals',
+  awaiting_sipahi: 'Sipahi reveals',
+  awaiting_accuse: 'Sipahi accuses',
+  resolving: 'Round result',
+  game_over: 'Game over',
+};
+
+const state = {
+  ws: null,
+  you: null,
+  code: null,
+  host: null,
+  capacity: 0,
+  totalRounds: 0,
+  round: 0,
+  phase: '',
+  players: [],
+  yourRole: null,
+  lastResult: null,
+  finalStandings: null,
+};
+
+function show(view) {
+  ['view-home', 'view-room'].forEach(v => $(v).classList.toggle('hidden', v !== view));
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  state.ws = new WebSocket(`${proto}://${location.host}/ws`);
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    state.ws.onopen = () => { settled = true; resolve(); };
+    state.ws.onerror = () => { if (!settled) { settled = true; reject(new Error('connection failed')); } };
+    state.ws.onmessage = onMsg;
+    state.ws.onclose = () => {
+      if (state.you) {
+        $('disc-banner').classList.remove('hidden');
+      }
+    };
+  });
+}
+
+function send(obj) {
+  if (state.ws && state.ws.readyState === 1) {
+    state.ws.send(JSON.stringify(obj));
+  }
+}
+
+function onMsg(ev) {
+  let msg;
+  try { msg = JSON.parse(ev.data); } catch { return; }
+  switch (msg.type) {
+    case 'session':
+      state.you = msg.you;
+      state.code = msg.code;
+      show('view-room');
+      render();
+      break;
+    case 'room_state':
+      state.code = msg.code;
+      state.host = msg.host;
+      state.capacity = msg.capacity;
+      state.totalRounds = msg.totalRounds;
+      state.round = msg.round;
+      state.phase = msg.phase;
+      state.players = msg.players;
+      render();
+      break;
+    case 'your_role':
+      state.yourRole = msg.role;
+      render();
+      break;
+    case 'round_started':
+      state.lastResult = null;
+      render();
+      break;
+    case 'round_result':
+      state.lastResult = msg;
+      render();
+      break;
+    case 'final_scores':
+      state.finalStandings = msg.standings;
+      state.finalReason = msg.reason || '';
+      render();
+      break;
+    case 'chat':
+      appendChat(msg);
+      break;
+    case 'error':
+      showError(msg.message);
+      break;
+  }
+}
+
+function showError(msg) {
+  const el = $('home-err');
+  el.textContent = msg;
+  setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 4000);
+}
+
+function appendChat(msg) {
+  const log = $('chat-log');
+  const div = document.createElement('div');
+  div.className = 'chat-msg';
+  if (msg.sender === 'system') {
+    div.classList.add('system');
+    div.textContent = msg.text;
+  } else {
+    const s = document.createElement('span');
+    s.className = 'sender';
+    s.textContent = msg.sender + ': ';
+    div.appendChild(s);
+    div.appendChild(document.createTextNode(msg.text));
+  }
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function render() {
+  $('room-code').textContent = state.code || '';
+
+  if (state.phase === 'lobby') {
+    $('round-info').textContent = `Lobby — ${state.players.length}/${state.capacity} joined, ${state.totalRounds} rounds`;
+    $('phase-title').textContent = 'Lobby';
+  } else if (state.phase === 'game_over') {
+    $('round-info').textContent = 'Game over';
+    $('phase-title').textContent = 'Final standings';
+  } else {
+    $('round-info').textContent = `Round ${state.round} of ${state.totalRounds}`;
+    $('phase-title').textContent = PHASE_LABEL[state.phase] || state.phase;
+  }
+
+  // Players list
+  const playersEl = $('players');
+  playersEl.innerHTML = '';
+  state.players.forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'player';
+    if (p.id === state.you) div.classList.add('you');
+    if (!p.connected) div.classList.add('disc');
+
+    const left = document.createElement('div');
+    let suffix = '';
+    if (p.id === state.host) suffix += ' (host)';
+    if (p.id === state.you) suffix += ' (you)';
+    if (!p.connected) suffix += ' [disconnected]';
+    left.textContent = p.name + suffix;
+
+    const right = document.createElement('div');
+    if (p.role) {
+      const r = document.createElement('span');
+      r.className = 'role role-' + p.role;
+      r.textContent = ROLE_LABEL[p.role] || p.role;
+      right.appendChild(r);
+      right.appendChild(document.createTextNode(' '));
+    }
+    const score = document.createElement('span');
+    score.textContent = `${p.score} pts`;
+    right.appendChild(score);
+
+    div.appendChild(left);
+    div.appendChild(right);
+    playersEl.appendChild(div);
+  });
+
+  // My role banner
+  const myRoleArea = $('my-role-area');
+  myRoleArea.innerHTML = '';
+  if (state.yourRole && state.phase !== 'lobby' && state.phase !== 'game_over') {
+    const div = document.createElement('div');
+    div.className = 'my-role';
+    div.appendChild(document.createTextNode('You are the '));
+    const r = document.createElement('span');
+    r.className = 'role role-' + state.yourRole;
+    r.textContent = ROLE_LABEL[state.yourRole];
+    div.appendChild(r);
+    myRoleArea.appendChild(div);
+  }
+
+  // Status / waiting text
+  $('status-text').textContent = waitingText();
+
+  // Actions
+  const actionArea = $('action-area');
+  actionArea.innerHTML = '';
+  renderActions(actionArea);
+
+  // Round result
+  const resultArea = $('result-area');
+  resultArea.innerHTML = '';
+  if (state.lastResult && (state.phase === 'resolving' || state.phase === 'game_over')) {
+    const r = document.createElement('div');
+    r.className = 'result ' + (state.lastResult.correct ? 'correct' : 'wrong');
+    const accused = state.players.find(p => p.id === state.lastResult.accusedId);
+    r.textContent = state.lastResult.correct
+      ? `Sipahi correctly caught the Chor (${accused ? accused.name : '?'}).`
+      : `Sipahi accused ${accused ? accused.name : '?'} but they were not the Chor.`;
+    resultArea.appendChild(r);
+  }
+
+  // Final standings
+  if (state.phase === 'game_over' && state.finalStandings) {
+    const div = document.createElement('div');
+    div.className = 'standings';
+    const h = document.createElement('h3');
+    h.textContent = 'Final standings' + (state.finalReason ? ` (${state.finalReason})` : '');
+    div.appendChild(h);
+    const ol = document.createElement('ol');
+    state.finalStandings.forEach((s, i) => {
+      const li = document.createElement('li');
+      if (i === 0) li.classList.add('winner');
+      li.textContent = `${s.name} — ${s.score} pts`;
+      ol.appendChild(li);
+    });
+    div.appendChild(ol);
+    resultArea.appendChild(div);
+  }
+}
+
+function waitingText() {
+  if (state.phase === 'awaiting_raja') {
+    if (state.yourRole === 'raja') return 'Reveal yourself as Raja.';
+    return 'Waiting for the Raja to reveal...';
+  }
+  if (state.phase === 'awaiting_sipahi') {
+    if (state.yourRole === 'sipahi') return 'Reveal yourself as Sipahi.';
+    return 'Waiting for the Sipahi to reveal...';
+  }
+  if (state.phase === 'awaiting_accuse') {
+    if (state.yourRole === 'sipahi') return 'Pick the player you think is the Chor.';
+    const sip = state.players.find(p => p.role === 'sipahi');
+    return sip ? `Waiting for ${sip.name} (Sipahi) to accuse...` : 'Waiting for the Sipahi to accuse...';
+  }
+  if (state.phase === 'resolving') return 'Next round starting in a few seconds...';
+  return '';
+}
+
+function renderActions(actionArea) {
+  const isHost = state.you === state.host;
+
+  if (state.phase === 'lobby') {
+    if (isHost) {
+      const btn = document.createElement('button');
+      btn.textContent = 'Start Game';
+      btn.disabled = state.players.length !== state.capacity;
+      btn.onclick = () => send({ type: 'start_game' });
+      actionArea.appendChild(btn);
+    }
+    const copy = document.createElement('button');
+    copy.textContent = 'Copy invite link';
+    copy.onclick = () => {
+      const url = `${location.origin}/?room=${state.code}`;
+      navigator.clipboard?.writeText(url);
+      copy.textContent = 'Copied!';
+      setTimeout(() => { copy.textContent = 'Copy invite link'; }, 1500);
+    };
+    actionArea.appendChild(copy);
+    return;
+  }
+
+  if (state.phase === 'awaiting_raja' && state.yourRole === 'raja') {
+    const btn = document.createElement('button');
+    btn.textContent = 'Reveal yourself as Raja';
+    btn.onclick = () => send({ type: 'reveal' });
+    actionArea.appendChild(btn);
+  }
+  if (state.phase === 'awaiting_sipahi' && state.yourRole === 'sipahi') {
+    const btn = document.createElement('button');
+    btn.textContent = 'Reveal yourself as Sipahi';
+    btn.onclick = () => send({ type: 'reveal' });
+    actionArea.appendChild(btn);
+  }
+  if (state.phase === 'awaiting_accuse' && state.yourRole === 'sipahi') {
+    state.players.forEach(p => {
+      if (p.id === state.you || p.revealed) return;
+      const btn = document.createElement('button');
+      btn.textContent = `Accuse ${p.name}`;
+      btn.onclick = () => send({ type: 'accuse', targetId: p.id });
+      actionArea.appendChild(btn);
+    });
+  }
+
+  // Host-only mid-game controls
+  if (isHost && state.phase !== 'lobby' && state.phase !== 'game_over') {
+    const anyDisc = state.players.some(p => !p.connected);
+    if (anyDisc) {
+      const restart = document.createElement('button');
+      restart.textContent = 'Restart current round';
+      restart.disabled = state.players.some(p => !p.connected);
+      restart.onclick = () => send({ type: 'restart_round' });
+      actionArea.appendChild(restart);
+    }
+    const end = document.createElement('button');
+    end.textContent = 'End game';
+    end.className = 'danger';
+    end.onclick = () => { if (confirm('End the game and show final scores?')) send({ type: 'end_game' }); };
+    actionArea.appendChild(end);
+  }
+}
+
+// ---- Wire up forms ----
+
+$('btn-create').onclick = async () => {
+  const name = $('create-name').value.trim();
+  const capacity = parseInt($('create-capacity').value, 10);
+  let rounds = parseInt($('create-rounds').value, 10);
+  if (!name) { showError('Enter your name'); return; }
+  if (!Number.isFinite(rounds) || rounds < 1 || rounds > 50) rounds = 10;
+  try { await connect(); } catch { showError('Connection failed'); return; }
+  send({ type: 'create_room', name, capacity, rounds });
+};
+
+$('btn-join').onclick = async () => {
+  const name = $('join-name').value.trim();
+  const code = $('join-code').value.trim().toUpperCase();
+  if (!name) { showError('Enter your name'); return; }
+  if (code.length !== 4) { showError('Room code must be 4 letters'); return; }
+  try { await connect(); } catch { showError('Connection failed'); return; }
+  send({ type: 'join_room', name, code });
+};
+
+$('btn-leave').onclick = () => {
+  if (state.ws) state.ws.close();
+  location.reload();
+};
+
+$('btn-chat-send').onclick = () => {
+  const input = $('chat-input');
+  const text = input.value.trim();
+  if (text) { send({ type: 'chat', text }); input.value = ''; }
+};
+
+$('chat-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { $('btn-chat-send').click(); }
+});
+
+// Pre-fill code from URL
+const params = new URLSearchParams(location.search);
+const roomParam = params.get('room');
+if (roomParam) {
+  $('join-code').value = roomParam.toUpperCase();
+  $('join-name').focus();
+}
+</script>
+
+</body>
+</html>
